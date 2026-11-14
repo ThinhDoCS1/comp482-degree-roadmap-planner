@@ -1,6 +1,8 @@
-# check course data before using it in the planner
-# check IDs -> check each course record -> check prerequisite IDs
-# return None when valid -> raise ValueError when a check fails
+# purpose = check course data before using it in the planner
+# inputs = course dictionary and set of known outside IDs
+# steps = check IDs -> check each course record -> check prerequisite IDs
+# returns = None when the course data is valid
+# errors = ValueError when a declaration is invalid
 # V = local courses, E = prerequisite entries, X = outside IDs
 # expected time = O(V + E + X), extra space = O(1)
 # assumes bounded ID lengths and average O(1) dictionary/set lookups
@@ -52,5 +54,59 @@ def _validate_course_data(courses, known_external):
                 raise ValueError(
                     f"Course {course_id}: unknown prerequisite {prereq}."
                 )
+
+    return None
+
+
+# purpose = check the course data and the student's planning inputs
+# inputs = courses, completed, known_external, confirmed_external, and targets
+# steps = check declarations -> check set types -> check supplied IDs
+# targets = None for all courses, empty set for no courses
+# returns = None when all inputs are valid
+# errors = ValueError for invalid containers, IDs, or course data
+# V = local courses, E = prerequisite entries, X = outside IDs
+# I = total IDs supplied in completed, confirmed_external, and targets
+# expected time = O(V + E + X + I), extra space = O(1)
+# assumes bounded ID lengths and average O(1) dictionary/set lookups
+def validate_inputs(courses, completed, known_external,
+                    confirmed_external, targets=None):
+    _validate_course_data(courses, known_external)
+
+    # check containers before looping through the supplied IDs
+    if not isinstance(completed, set):
+        raise ValueError("completed must be a set.")
+
+    if not isinstance(confirmed_external, set):
+        raise ValueError("confirmed_external must be a set.")
+
+    if targets is not None and not isinstance(targets, set):
+        raise ValueError("targets must be None or a set.")
+
+    # completed courses must belong to the local course dictionary
+    for course_id in completed:
+        if not isinstance(course_id, str) or not course_id.strip():
+            raise ValueError("completed IDs must be nonblank strings.")
+
+        if course_id not in courses:
+            raise ValueError(f"completed contains unknown local course {course_id}.")
+
+    # confirmations may cover some outside IDs -> not every ID is required here
+    for external_id in confirmed_external:
+        if not isinstance(external_id, str) or not external_id.strip():
+            raise ValueError("confirmed_external IDs must be nonblank strings.")
+
+        if external_id not in known_external:
+            raise ValueError(
+                f"confirmed_external contains unknown outside ID {external_id}."
+            )
+
+    # leave None and an empty set unchanged -> the planner handles their meaning
+    if targets is not None:
+        for course_id in targets:
+            if not isinstance(course_id, str) or not course_id.strip():
+                raise ValueError("targets IDs must be nonblank strings.")
+
+            if course_id not in courses:
+                raise ValueError(f"targets contains unknown local course {course_id}.")
 
     return None
