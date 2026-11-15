@@ -110,3 +110,65 @@ def validate_inputs(courses, completed, known_external,
                 raise ValueError(f"targets contains unknown local course {course_id}.")
 
     return None
+
+
+# purpose = put every local prerequisite before the course that needs it
+# inputs = course dictionary already checked by validate_inputs
+# steps = build dependent lists -> visit with a stack -> reverse finished IDs
+# returns = list containing every local course ID once
+# errors = ValueError when a prerequisite cycle is found anywhere in the graph
+# V = local courses, E = prerequisite entries
+# expected time = O(V + E), extra space = O(V + E)
+# assumes bounded ID lengths and average O(1) dictionary lookups
+def find_course_order(courses):
+    dependents = {}
+    state = {}
+
+    # 0 = unvisited, 1 = active on the stack, 2 = finished
+    for course_id in courses:
+        dependents[course_id] = []
+        state[course_id] = 0
+
+    # local prerequisite -> course that needs it; outside IDs stay out of the graph
+    for course_id, record in courses.items():
+        for prereq in record["prereqs"]:
+            if prereq in courses:
+                dependents[prereq].append(course_id)
+
+    finished = []
+
+    # start again at each unvisited course -> include disconnected groups
+    for start in courses:
+        if state[start] != 0:
+            continue
+
+        state[start] = 1
+        stack = [(start, 0)]
+
+        while stack:
+            course_id, next_index = stack[-1]
+            neighbors = dependents[course_id]
+
+            if next_index < len(neighbors):
+                next_course = neighbors[next_index]
+
+                # save the next position before visiting this neighbor
+                stack[-1] = (course_id, next_index + 1)
+
+                if state[next_course] == 1:
+                    raise ValueError(
+                        f"Prerequisite cycle detected between {course_id} and {next_course}."
+                    )
+
+                if state[next_course] == 0:
+                    state[next_course] = 1
+                    stack.append((next_course, 0))
+
+            else:
+                # all dependents finished -> finish this course and leave its stack frame
+                state[course_id] = 2
+                finished.append(course_id)
+                stack.pop()
+
+    finished.reverse()
+    return finished
