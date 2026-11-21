@@ -150,5 +150,121 @@ class CourseDataTests(unittest.TestCase):
 
 
 
+class InputValidationTests(unittest.TestCase):
+
+    # make 2 local courses and 2 known outside IDs for each test
+    def setUp(self):
+        self.courses = {
+            "A": {"prereqs": ["X"], "requires_admission": False},
+            "B": {"prereqs": ["A"], "requires_admission": True},
+        }
+        self.external = {"X", "Y"}
+
+
+    # valid completed courses, confirmations, and explicit targets -> return None
+    def test_valid_inputs(self):
+        result = validate_inputs(self.courses, {"A"}, self.external, {"X"}, {"B"})
+        self.assertIsNone(result)
+
+
+    # None and an empty target set are valid -> leave the supplied set empty
+    def test_none_and_empty_targets(self):
+        self.assertIsNone(validate_inputs(self.courses, set(), self.external, set()))
+        targets = set()
+        result = validate_inputs(self.courses, set(), self.external, set(), targets)
+        self.assertIsNone(result)
+        self.assertEqual(targets, set())
+
+
+    # empty local data accepts empty student sets and unused known outside IDs
+    def test_empty_course_data(self):
+        self.assertIsNone(validate_inputs({}, set(), set(), set()))
+        self.assertIsNone(validate_inputs({}, set(), {"X"}, {"X"}, set()))
+
+
+    # missing outside confirmation is checked by the planner, not this validator
+    def test_missing_external_confirmation_allowed(self):
+        result = validate_inputs(self.courses, set(), self.external, set(), {"A"})
+        self.assertIsNone(result)
+
+
+    # targets may already be completed -> validation does not schedule courses
+    def test_completed_targets_allowed(self):
+        result = validate_inputs(self.courses, {"B"}, self.external, set(), {"B"})
+        self.assertIsNone(result)
+
+
+    # each supplied collection must be a set -> only targets may be None
+    def test_invalid_set_containers(self):
+        for field in ("completed", "confirmed_external", "targets"):
+            for value in ([], {}, "A", ("A",), frozenset({"A"}), 1):
+                with self.subTest(field=field, value=value):
+                    inputs = {"completed": set(), "confirmed_external": set(), "targets": None}
+                    inputs[field] = value
+                    with self.assertRaisesRegex(ValueError, field):
+                        validate_inputs(self.courses, known_external=self.external, **inputs)
+
+        for field in ("completed", "confirmed_external"):
+            with self.subTest(field=field, value=None):
+                inputs = {"completed": set(), "confirmed_external": set(), "targets": None}
+                inputs[field] = None
+                with self.assertRaisesRegex(ValueError, field):
+                    validate_inputs(self.courses, known_external=self.external, **inputs)
+
+
+    # reject blank and nonstring IDs before looking them up in course data
+    def test_invalid_supplied_ids(self):
+        for field in ("completed", "confirmed_external", "targets"):
+            for course_id in ("", " ", "\t", 1, None, ("A",)):
+                with self.subTest(field=field, course_id=course_id):
+                    inputs = {"completed": set(), "confirmed_external": set(), "targets": None}
+                    inputs[field] = {course_id}
+                    with self.assertRaises(ValueError):
+                        validate_inputs(self.courses, known_external=self.external, **inputs)
+
+
+    # an ID in the wrong collection is invalid, even if declared somewhere else
+    def test_wrong_or_unknown_ids(self):
+        for field, course_id in (("completed", "X"), ("targets", "X"),
+                                 ("confirmed_external", "A"), ("completed", "MISSING"),
+                                 ("targets", "MISSING"), ("confirmed_external", "MISSING")):
+            with self.subTest(field=field, course_id=course_id):
+                inputs = {"completed": set(), "confirmed_external": set(), "targets": None}
+                inputs[field] = {course_id}
+                with self.assertRaisesRegex(ValueError, course_id):
+                    validate_inputs(self.courses, known_external=self.external, **inputs)
+
+
+    # the public validator must check declarations even when no targets are requested
+    def test_invalid_declarations_with_empty_targets(self):
+        self.courses["A"]["prereqs"] = ["MISSING"]
+        with self.assertRaisesRegex(ValueError, "MISSING"):
+            validate_inputs(self.courses, set(), self.external, set(), set())
+
+
+    # validation accepts declared cycles -> the ordering function rejects them later
+    def test_cycle_is_not_a_validation_error(self):
+        self.courses["A"]["prereqs"] = ["B"]
+        self.assertIsNone(validate_inputs(self.courses, set(), self.external, set()))
+
+
+    # keep every record and input set unchanged after a successful call
+    def test_inputs_unchanged_on_success(self):
+        inputs = (self.courses, {"A"}, self.external, {"X"}, {"B"})
+        before = deepcopy(inputs)
+        validate_inputs(*inputs)
+        self.assertEqual(inputs, before)
+
+
+    # invalid IDs must raise an error without changing any caller data
+    def test_inputs_unchanged_on_error(self):
+        inputs = (self.courses, {"A"}, self.external, {"MISSING"}, {"B"})
+        before = deepcopy(inputs)
+        with self.assertRaises(ValueError):
+            validate_inputs(*inputs)
+        self.assertEqual(inputs, before)
+
+
+
 if __name__ == "__main__":
     unittest.main()
