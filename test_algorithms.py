@@ -266,5 +266,138 @@ class InputValidationTests(unittest.TestCase):
 
 
 
+class CourseOrderTests(unittest.TestCase):
+
+    # purpose = build valid course records from a small prerequisite map
+    # inputs = course IDs mapped to prerequisite lists
+    # steps = copy each list -> add the admission flag -> return the records
+    # expected time = O(V + E), extra space = O(V + E)
+    def make_courses(self, prerequisites):
+        courses = {}
+
+        for course_id, prereqs in prerequisites.items():
+            courses[course_id] = {"prereqs": list(prereqs), "requires_admission": False}
+
+        return courses
+
+
+    # purpose = check an order without requiring 1 particular valid order
+    # steps = check every course appears once -> check prerequisite positions
+    # returns = the checked list; V = courses, E = prerequisite entries
+    # expected time = O(V + E), extra space = O(V + E), including the ordering call
+    def assert_valid_order(self, courses):
+        order = find_course_order(courses)
+        self.assertIsInstance(order, list)
+        self.assertEqual(len(order), len(courses))
+        self.assertEqual(set(order), set(courses))
+
+        positions = {}
+        for index, course_id in enumerate(order):
+            positions[course_id] = index
+
+        for course_id, record in courses.items():
+            for prereq in record["prereqs"]:
+                if prereq in courses:
+                    self.assertLess(positions[prereq], positions[course_id])
+
+        return order
+
+
+    # purpose = an empty graph returns an empty list
+    def test_empty_graph(self):
+        self.assertEqual(find_course_order({}), [])
+
+
+    # purpose = 1 independent course appears exactly once
+    def test_single_course(self):
+        courses = self.make_courses({"A": []})
+        self.assertEqual(self.assert_valid_order(courses), ["A"])
+
+
+    # purpose = prerequisites still come first when dictionary order is reversed
+    def test_chain_in_reverse_input_order(self):
+        courses = self.make_courses({"D": ["C"], "C": ["B"], "B": ["A"], "A": []})
+        self.assert_valid_order(courses)
+
+
+    # purpose = a shared prerequisite and a shared dependent do not form a cycle
+    def test_diamond(self):
+        courses = self.make_courses({"A": [], "B": ["A"], "C": ["A"], "D": ["B", "C"]})
+        self.assert_valid_order(courses)
+
+
+    # purpose = visit every separate component, including an isolated course
+    def test_disconnected_components(self):
+        courses = self.make_courses({"D": ["C"], "B": ["A"], "E": [], "C": [], "A": []})
+        self.assert_valid_order(courses)
+
+
+    # purpose = an edge to a finished course must not be mistaken for a cycle
+    def test_cross_edge_to_finished_course(self):
+        courses = self.make_courses({"A": [], "B": ["A"], "C": ["A", "B"]})
+        self.assert_valid_order(courses)
+
+
+    # purpose = known outside prerequisites never appear as scheduled courses
+    def test_external_ids_excluded(self):
+        courses = self.make_courses({"A": ["X", "Y"], "B": ["A", "X"], "C": ["Y"]})
+        validate_inputs(courses, set(), {"X", "Y"}, set())
+        order = self.assert_valid_order(courses)
+        self.assertNotIn("X", order)
+        self.assertNotIn("Y", order)
+
+
+    # purpose = repeated prerequisite entries do not duplicate output or create cycles
+    def test_repeated_prerequisites(self):
+        courses = self.make_courses({"A": [], "B": ["A", "A"], "C": ["A", "B", "B"]})
+        self.assert_valid_order(courses)
+
+
+    # purpose = a course cannot depend on itself
+    def test_self_loop(self):
+        courses = self.make_courses({"A": ["A"]})
+        with self.assertRaises(ValueError):
+            find_course_order(courses)
+
+
+    # purpose = 2 courses depending on each other must raise an error
+    def test_two_course_cycle(self):
+        courses = self.make_courses({"A": ["B"], "B": ["A"]})
+        with self.assertRaises(ValueError):
+            find_course_order(courses)
+
+
+    # purpose = detect a longer cycle instead of returning a partial order
+    def test_longer_cycle(self):
+        courses = self.make_courses({"A": ["C"], "B": ["A"], "C": ["B"]})
+        with self.assertRaises(ValueError):
+            find_course_order(courses)
+
+
+    # purpose = a valid first component does not hide a cycle elsewhere
+    def test_disconnected_cycle(self):
+        courses = self.make_courses({"A": [], "B": ["A"], "C": ["D"], "D": ["C"]})
+        with self.assertRaises(ValueError):
+            find_course_order(courses)
+
+
+    # purpose = successful ordering leaves every record and prerequisite list unchanged
+    def test_inputs_unchanged_on_success(self):
+        courses = self.make_courses({"A": ["X"], "B": ["A", "A"], "C": ["A"]})
+        before = deepcopy(courses)
+        self.assert_valid_order(courses)
+        self.assertEqual(courses, before)
+
+
+    # purpose = cycle rejection leaves the original graph unchanged too
+    def test_inputs_unchanged_on_error(self):
+        courses = self.make_courses({"A": ["B"], "B": ["A"]})
+        before = deepcopy(courses)
+        with self.assertRaises(ValueError):
+            find_course_order(courses)
+        self.assertEqual(courses, before)
+
+
+
 if __name__ == "__main__":
     unittest.main()
