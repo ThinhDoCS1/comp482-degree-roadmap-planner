@@ -149,7 +149,6 @@ class CourseDataTests(unittest.TestCase):
         self.assertEqual(self.external, external_before)
 
 
-
 class InputValidationTests(unittest.TestCase):
 
     # make 2 local courses and 2 known outside IDs for each test
@@ -263,7 +262,6 @@ class InputValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_inputs(*inputs)
         self.assertEqual(inputs, before)
-
 
 
 class CourseOrderTests(unittest.TestCase):
@@ -381,6 +379,32 @@ class CourseOrderTests(unittest.TestCase):
             find_course_order(courses)
 
 
+    # purpose = a 2,000-course chain works without changing the recursion limit
+    def test_long_chain(self):
+        prerequisites = {}
+
+        for number in range(2000):
+            course_id = f"C{number}"
+            prereqs = []
+            if number > 0:
+                prereqs.append(f"C{number - 1}")
+            prerequisites[course_id] = prereqs
+
+        courses = self.make_courses(prerequisites)
+        self.assert_valid_order(courses)
+
+
+    # purpose = a broad graph includes all 2,000 independent courses
+    def test_many_independent_courses(self):
+        prerequisites = {}
+
+        for number in range(2000):
+            prerequisites[f"C{number}"] = []
+
+        courses = self.make_courses(prerequisites)
+        self.assert_valid_order(courses)
+
+
     # purpose = successful ordering leaves every record and prerequisite list unchanged
     def test_inputs_unchanged_on_success(self):
         courses = self.make_courses({"A": ["X"], "B": ["A", "A"], "C": ["A"]})
@@ -396,7 +420,6 @@ class CourseOrderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             find_course_order(courses)
         self.assertEqual(courses, before)
-
 
 
 if __name__ == "__main__":
