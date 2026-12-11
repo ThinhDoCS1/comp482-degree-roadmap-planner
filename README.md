@@ -1,36 +1,73 @@
 # COMP 482 Project
 
-Degree Roadmap Planner.
+Degree Roadmap Planner with a 7-course pilot.
 
-Python 3, standard library only. Tested with Python 3.11.
+Python 3.11 or later. The planner, tests, and experiments use the standard library.
+Only graph generation needs `matplotlib`.
 
-Run the current validation and DFS tests:
-
-```sh
-python -m unittest -v test_algorithms
-```
-
-Measure validation and DFS on the chain, independent, and layered graph matrix:
+## Run
 
 ```sh
-python experiments.py --core-only --output core-results.csv
-```
-
-This measures the implemented core only. It saves 5 samples per graph and prints
-the median milliseconds per call. Use a new output filename for each run;
-existing results are never overwritten.
-
-After integrating the real `planner.py` and `test_planner.py`, verify and run:
-
-```sh
-python -m unittest -v test_algorithms test_planner
 python planner.py
-python experiments.py --output planner-results.csv
 ```
 
-These full-planner commands are pending integration. The experiment runner
-requires the real planner and does not substitute missing code.
+Run all 115 tests, including the separate room-assignment tests:
 
-The planned 7-course pilot assumes every course is offered every semester,
-each takes 1 semester, and there is no unit limit. It does not check full GE or
-elective requirements, actual offerings, timetable conflicts, or classroom assignment.
+```sh
+python -m unittest discover -v
+```
+
+Run the 7 pilot scenarios:
+
+```sh
+python experiments_pilot.py
+```
+
+## Experiments
+
+Measure validation and DFS, then the full planner:
+
+```sh
+python experiments.py --core-only --output core-rerun.csv
+python experiments.py --output planner-rerun.csv
+```
+
+Each command saves 5 samples per graph and prints median milliseconds per call.
+Choose a new output filename on each rerun; existing results are never overwritten.
+The committed `planner-results.csv` contains the saved full-planner measurements.
+
+The separate room experiment writes `room-results.csv` in its current directory.
+Run it in a new folder to preserve the committed measurements:
+
+```sh
+mkdir room-rerun
+cd room-rerun
+python ../experiments_rooms.py
+cd ..
+```
+
+Use a different folder name for later room runs.
+
+## Graphs
+
+Install the plotting dependency and regenerate the 5 graphs from the committed
+`planner-results.csv` and `room-results.csv`:
+
+```sh
+python -m pip install matplotlib
+python plot_results.py
+```
+
+This replaces the images in `graphs/`: 2 planner charts and 3 room charts.
+The plotting script reads those exact CSV filenames. A new benchmark saved as
+`planner-rerun.csv` or inside `room-rerun/` does not change the saved graphs.
+
+## Scope
+
+The pilot assumes every course is offered every semester, each takes 1 semester,
+and there is no unit limit. It does not check full GE or elective requirements,
+actual offerings, seats, or timetable conflicts.
+
+`rooms.py` is a separate supplemental interval-scheduling algorithm. It assigns
+the minimum number of rooms to supplied class times and is not connected to the
+degree planner's command-line flow.
